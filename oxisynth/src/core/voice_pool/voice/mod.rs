@@ -1391,6 +1391,12 @@ impl Voice {
             }};
         }
 
+        /// `check_sample_sanity` moves the point back into the sample.
+        fn add_offset(point: &mut u32, unit: u32, offset: f32) {
+            let moved = *point as i64 + unit as i64 * offset as i64;
+            *point = moved.clamp(0, u32::MAX as i64) as u32;
+        }
+
         match gen {
             GeneratorType::Pan => {
                 // range checking is done in the fluid_pan function
@@ -1630,32 +1636,56 @@ impl Voice {
             // move the loop start point forward => valid again.
             GeneratorType::StartAddrOfs | GeneratorType::StartAddrCoarseOfs => {
                 self.start = self.sample.start();
-                self.start += gen_sum!(GeneratorType::StartAddrOfs) as u32;
-                self.start += 32768 * gen_sum!(GeneratorType::StartAddrCoarseOfs) as u32;
+                add_offset(&mut self.start, 1, gen_sum!(GeneratorType::StartAddrOfs));
+                add_offset(
+                    &mut self.start,
+                    32768,
+                    gen_sum!(GeneratorType::StartAddrCoarseOfs),
+                );
 
                 self.check_sample_sanity_flag = SampleSanity::CHECK;
             }
 
             GeneratorType::EndAddrOfs | GeneratorType::EndAddrCoarseOfs => {
                 self.end = self.sample.end();
-                self.end += gen_sum!(GeneratorType::EndAddrCoarseOfs) as u32;
-                self.end += 32768 * gen_sum!(GeneratorType::EndAddrCoarseOfs) as u32;
+                add_offset(&mut self.end, 1, gen_sum!(GeneratorType::EndAddrOfs));
+                add_offset(
+                    &mut self.end,
+                    32768,
+                    gen_sum!(GeneratorType::EndAddrCoarseOfs),
+                );
 
                 self.check_sample_sanity_flag = SampleSanity::CHECK;
             }
 
             GeneratorType::StartLoopAddrOfs | GeneratorType::StartLoopAddrCoarseOfs => {
                 self.loopstart = self.sample.loop_start();
-                self.loopstart += gen_sum!(GeneratorType::StartLoopAddrOfs) as u32;
-                self.loopstart += 32768 * gen_sum!(GeneratorType::StartLoopAddrCoarseOfs) as u32;
+                add_offset(
+                    &mut self.loopstart,
+                    1,
+                    gen_sum!(GeneratorType::StartLoopAddrOfs),
+                );
+                add_offset(
+                    &mut self.loopstart,
+                    32768,
+                    gen_sum!(GeneratorType::StartLoopAddrCoarseOfs),
+                );
 
                 self.check_sample_sanity_flag = SampleSanity::CHECK;
             }
 
             GeneratorType::EndLoopAddrOfs | GeneratorType::EndLoopAddrCoarseOfs => {
                 self.loopend = self.sample.loop_end();
-                self.loopend += gen_sum!(GeneratorType::EndLoopAddrOfs) as u32;
-                self.loopend += 32768 * gen_sum!(GeneratorType::EndLoopAddrCoarseOfs) as u32;
+                add_offset(
+                    &mut self.loopend,
+                    1,
+                    gen_sum!(GeneratorType::EndLoopAddrOfs),
+                );
+                add_offset(
+                    &mut self.loopend,
+                    32768,
+                    gen_sum!(GeneratorType::EndLoopAddrCoarseOfs),
+                );
 
                 self.check_sample_sanity_flag = SampleSanity::CHECK;
             }
