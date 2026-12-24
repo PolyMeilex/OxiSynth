@@ -1,13 +1,17 @@
 use std::io::Cursor;
 
-use oxisynth::{MidiEvent, SoundFont, Synth, SynthDescriptor};
+use oxisynth::{InterpolationMethod, MidiEvent, SoundFont, Synth, SynthDescriptor};
 
 /// Loads `font`, and plays keys all over the keyboard with its presets.
-fn play_all(font: Vec<u8>) {
+fn play_all(font: Vec<u8>, interpolation: InterpolationMethod) {
     let Ok(font) = SoundFont::load(&mut Cursor::new(font)) else {
         return;
     };
-    let mut synth = Synth::new(SynthDescriptor::default()).unwrap();
+    let mut synth = Synth::new(SynthDescriptor {
+        interpolation,
+        ..Default::default()
+    })
+    .unwrap();
     synth.add_font(font, true);
 
     let mut samples = [0f32; 256];
@@ -22,11 +26,24 @@ fn play_all(font: Vec<u8>) {
             key,
             vel: 100,
         });
+        // Damaged modulators can do anything with a controller.
+        let _ = synth.send_event(MidiEvent::ControlChange {
+            channel: 0,
+            ctrl: 1,
+            value: key,
+        });
         synth.write(samples.as_mut());
         let _ = synth.send_event(MidiEvent::NoteOff { channel: 0, key });
         synth.write(samples.as_mut());
     }
 }
+
+const INTERPOLATIONS: [InterpolationMethod; 4] = [
+    InterpolationMethod::FourthOrder,
+    InterpolationMethod::SeventhOrder,
+    InterpolationMethod::Linear,
+    InterpolationMethod::None,
+];
 
 /// Damaged copies of a font give an error or play, and don't panic.
 fn play_damaged(path: &str, copies: usize) {
@@ -43,13 +60,14 @@ fn play_damaged(path: &str, copies: usize) {
         (state % below as u64) as usize
     };
 
-    for damaged_bytes in (0..copies).map(|i| [1, 4, 40][i % 3]) {
+    for i in 0..copies {
+        let damaged_bytes = [1, 4, 40][i % 3];
         let mut font = font.clone();
         for _ in 0..damaged_bytes {
             let at = headers + random(font.len() - headers);
             font[at] = [0, 0xff, random(256) as u8][random(3)];
         }
-        play_all(font);
+        play_all(font, INTERPOLATIONS[i / 3 % 4]);
     }
 }
 
@@ -72,4 +90,53 @@ fn damaged_sf2_does_not_panic() {
 #[cfg(feature = "sf3")]
 fn damaged_sf3_does_not_panic() {
     play_damaged("../testdata/Boomwhacker.sf3", 3);
+}
+
+#[test]
+fn a_loop_at_the_end_of_the_data_does_not_panic() {
+    let font = std::fs::read("../testdata/sin.sf2").unwrap();
+    let chunk = |id: &[u8]| font.windows(4).rposition(|w| w == id).unwrap() + 8;
+    let smpl_len = chunk(b"smpl") - 4;
+    let points = u32::from_le_bytes(font[smpl_len..][..4].try_into().unwrap()) / 2;
+
+    for loop_len in 2..6 {
+        for interpolation in INTERPOLATIONS {
+            let mut font = font.clone();
+            // The end, the loop's start and the loop's end of the first sample.
+            let header = [points - 1, points - loop_len, points];
+            for (i, value) in header.into_iter().enumerate() {
+                font[chunk(b"shdr") + 24 + i * 4..][..4].copy_from_slice(&value.to_le_bytes());
+            }
+            play_all(font, interpolation);
+        }
+    }
+}
+
+/// Plays one note of the first preset.
+fn play_note(font: Vec<u8>) -> Vec<f32> {
+    let mut synth = Synth::new(SynthDescriptor::default()).unwrap();
+    synth.add_font(SoundFont::load(&mut Cursor::new(font)).unwrap(), true);
+    synth
+        .send_event(MidiEvent::NoteOn {
+            channel: 0,
+            key: 60,
+            vel: 100,
+        })
+        .unwrap();
+    let mut samples = vec![0f32; 8192];
+    synth.write(samples.as_mut_slice());
+    samples
+}
+
+#[test]
+fn samples_with_the_same_name_are_told_apart() {
+    let font = std::fs::read("../testdata/Boomwhacker.sf2").unwrap();
+    let names = font.windows(4).rposition(|id| id == b"shdr").unwrap() + 8;
+
+    // The left and the right sample. A header has 46 bytes, 20 of them the name.
+    let mut same_name = font.clone();
+    same_name.copy_within(names..names + 20, names + 46);
+    assert!(same_name != font);
+
+    assert!(play_note(same_name) == play_note(font));
 }

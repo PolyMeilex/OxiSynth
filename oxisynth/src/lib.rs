@@ -18,7 +18,7 @@ mod unsafe_stuff;
 
 pub use api::Tuning;
 pub use core::{GeneratorType, InterpolationMethod, Preset, SoundFont};
-pub use error::{OxiError, RangeError, SettingsError};
+pub use error::{LoadError, OxiError, RangeError, SettingsError};
 pub use midi_event::MidiEvent;
 
 #[doc(inline)]

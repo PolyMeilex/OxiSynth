@@ -23,6 +23,9 @@ pub enum LoadError {
     SampleNotFound {
         name: String,
     },
+    InstrumentNotFound {
+        id: u16,
+    },
 }
 
 impl From<soundfont::Error> for LoadError {
@@ -52,6 +55,9 @@ impl std::fmt::Display for LoadError {
             }
             Self::SampleNotFound { name } => {
                 write!(f, "Sample {name:?} not found")?;
+            }
+            Self::InstrumentNotFound { id } => {
+                write!(f, "Instrument {id} not found")?;
             }
         }
 

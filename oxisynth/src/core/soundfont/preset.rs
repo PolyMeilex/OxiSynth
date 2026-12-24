@@ -131,11 +131,9 @@ impl PresetZone {
         let inst = if let Some(id) = zone.instrument() {
             let Some(instrument) = sf2.instruments.get(*id as usize) else {
                 log::error!("Couldn't find instrument {id}");
-                return Err(LoadError::SampleNotFound {
-                    name: format!("Instrument {id}"),
-                });
+                return Err(LoadError::InstrumentNotFound { id: *id });
             };
-            Some(Instrument::import(sf2, instrument, samples)?)
+            Some(Instrument::import(instrument, samples)?)
         } else {
             None
         };

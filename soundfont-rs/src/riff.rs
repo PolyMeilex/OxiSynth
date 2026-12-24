@@ -254,8 +254,12 @@ impl Chunk {
 
         io.seek(SeekFrom::Start(self.content_offset()))?;
 
-        buff.resize(self.len as usize, 0);
-        io.read_exact(buff)?;
+        // The length can be wrong, so don't allocate it before the file is read.
+        buff.clear();
+        let read = io.by_ref().take(self.len as u64).read_to_end(buff)?;
+        if read != self.len as usize {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
 
         Ok(buff)
     }

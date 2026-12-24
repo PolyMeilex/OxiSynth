@@ -47,7 +47,7 @@ impl Mod {
             None => {
                 // There is no such generator: deactivate the modulator.
                 amount = 0.0;
-                GeneratorType::StartAddrOfs
+                GeneratorType::Unused
             }
         };
 

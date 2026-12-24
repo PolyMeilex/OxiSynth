@@ -81,7 +81,7 @@ impl Sample {
 
                 sample.start = 0;
                 sample.end = new.len().saturating_sub(1) as u32;
-                sample.data = SampleData::new(new.into());
+                sample.data = SampleData::new(new);
 
                 // loop is fowled?? (cluck cluck :)
                 if sample.loop_end > sample.end
@@ -113,7 +113,7 @@ impl Sample {
         // The synthesis reads `data` at these without looking whether they are
         // in it. `end` is the last sample point, and the loop's end can be the
         // one after it.
-        let len = sample.data.len() as u32;
+        let len = sample.data.points() as u32;
         sample.end = sample.end.min(len.saturating_sub(1));
         sample.start = sample.start.min(sample.end);
         sample.loop_start = sample.loop_start.min(len);
@@ -180,11 +180,6 @@ impl Sample {
             // Store in sample
             self.amplitude_that_reaches_noise_floor = Some(result);
         }
-    }
-
-    #[inline(always)]
-    pub fn name(&self) -> &str {
-        &self.name
     }
 
     #[inline(always)]

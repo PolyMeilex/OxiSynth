@@ -193,13 +193,8 @@ impl SoundFont2 {
     }
 
     pub fn sort_presets(mut self) -> Self {
-        self.presets.sort_by(|a, b| {
-            let aval = (a.header.bank as i32) << 16 | a.header.preset as i32;
-            let bbal = (b.header.bank as i32) << 16 | b.header.preset as i32;
-            let cmp = aval - bbal;
-
-            cmp.cmp(&0)
-        });
+        self.presets
+            .sort_by_key(|preset| (preset.header.bank, preset.header.preset));
         self
     }
 }

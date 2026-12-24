@@ -175,6 +175,18 @@ fn inner_noteon(
         zone.key_low <= key && zone.key_high >= key && zone.vel_low <= vel && zone.vel_high >= vel
     }
 
+    /// Adds `m` after the first `count` modulators of `list`. In a full list it
+    /// takes the place of a deleted one, and is ignored if there is none: a voice
+    /// has no room for more either.
+    fn push_mod<'a>(list: &mut [Option<&'a Mod>], count: &mut usize, m: &'a Mod) {
+        if let Some(next) = list.get_mut(*count) {
+            *next = Some(m);
+            *count += 1;
+        } else if let Some(deleted) = list.iter_mut().find(|m| m.is_none()) {
+            *deleted = Some(m);
+        }
+    }
+
     let preset = &channel.preset().unwrap();
 
     // list for 'sorting' preset modulators
@@ -269,11 +281,7 @@ fn inner_noteon(
                         });
 
                     // Finally add the new modulator to to the list.
-                    // A voice has no room for more than fit in it.
-                    if let Some(free) = mod_list.get_mut(mod_list_count) {
-                        *free = Some(m);
-                        mod_list_count += 1;
-                    }
+                    push_mod(&mut mod_list, &mut mod_list_count, m);
                 }
 
                 // Add instrument modulators (global / local) to the voice.
@@ -355,11 +363,7 @@ fn inner_noteon(
                         });
 
                     // Finally add the new modulator to the list.
-                    // A voice has no room for more than fit in it.
-                    if let Some(free) = mod_list.get_mut(mod_list_count) {
-                        *free = Some(m);
-                        mod_list_count += 1;
-                    }
+                    push_mod(&mut mod_list, &mut mod_list_count, m);
                 }
 
                 // Add preset modulators (global / local) to the voice.
