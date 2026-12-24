@@ -63,6 +63,11 @@ impl RawSoundFontData {
                     return Err(Error::UnexpectedMemberOfRoot(ch));
                 }
             }
+
+            // What some files have after these isn't part of the SoundFont.
+            if info.is_some() && sample_data.is_some() && hydra.is_some() {
+                break;
+            }
         }
 
         Ok(RawSoundFontData {
