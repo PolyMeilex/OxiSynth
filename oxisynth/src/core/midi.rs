@@ -98,6 +98,9 @@ pub(crate) fn handle_event(synth: &mut Core, event: MidiEvent) -> Result<(), Oxi
             for channel in synth.channels.iter_mut() {
                 channel.init(None);
                 channel.init_ctrl(false);
+                if channel.id() == 9 && synth.settings.drums_channel_active {
+                    channel.set_banknum(128);
+                }
                 self::program_change(
                     channel,
                     &synth.font_bank,
@@ -584,14 +587,14 @@ pub(crate) fn program_change(
     program_id: u8,
     drums_channel_active: bool,
 ) {
-    let banknum = if channel.id() == 9 && drums_channel_active {
-        128
-    } else {
-        channel.banknum()
-    };
+    let banknum = channel.banknum();
     channel.set_prognum(program_id);
 
-    let mut preset = font_bank.find_preset(banknum, program_id);
+    let mut preset = if channel.id() == 9 && drums_channel_active {
+        font_bank.find_preset(128, program_id)
+    } else {
+        font_bank.find_preset(banknum, program_id)
+    };
 
     if preset.is_none() {
         let mut subst_bank = banknum as i32;

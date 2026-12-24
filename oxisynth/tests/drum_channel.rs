@@ -27,6 +27,7 @@ fn a_reset_keeps_the_drum_kit() {
     assert_eq!((bank(&synth, 0), bank(&synth, DRUMS)), (0, 128));
     synth.send_event(MidiEvent::SystemReset).unwrap();
     assert_eq!((bank(&synth, 0), bank(&synth, DRUMS)), (0, 128));
+    assert_eq!(synth.program(DRUMS).unwrap().1, 128);
 }
 
 #[test]
@@ -42,4 +43,15 @@ fn a_missing_drum_kit_is_replaced_by_the_first_after_a_reset() {
             .unwrap();
     }
     assert_eq!((bank(&synth, 0), bank(&synth, DRUMS)), (0, 128));
+}
+
+#[test]
+fn removing_another_font_after_a_reset_keeps_the_drum_kit() {
+    let mut synth = synth_with_a_drum_kit();
+    let font = std::fs::read("../testdata/sin.sf2").unwrap();
+    let other = SoundFont::load(&mut Cursor::new(font)).unwrap();
+    let other = synth.add_font(other, true);
+    synth.send_event(MidiEvent::SystemReset).unwrap();
+    synth.remove_font(other, false).unwrap();
+    assert_eq!(bank(&synth, DRUMS), 128);
 }
