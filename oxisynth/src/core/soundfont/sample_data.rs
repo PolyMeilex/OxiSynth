@@ -27,11 +27,13 @@ impl SampleData {
 
     pub fn load<F: Read + Seek>(file: &mut F, smpl: &SampleChunk) -> io::Result<Self> {
         let sample_pos = smpl.offset;
-        let sample_count = smpl.len as usize / 2;
+        let sample_size = smpl.len as usize;
+        // The size is odd in some SF3 files, whose last stream needs that byte too
+        let sample_count = sample_size.div_ceil(2);
 
         // The length can be wrong, so don't allocate more than the file holds.
         let file_len = file.seek(SeekFrom::End(0))?;
-        if sample_pos + sample_count as u64 * 2 > file_len {
+        if sample_pos + sample_size as u64 > file_len {
             log::error!("The sample data ends after the end of the file");
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
@@ -44,9 +46,9 @@ impl SampleData {
         let mut data = vec![0i16; sample_count + Self::PADDING];
 
         {
-            let byte_slice = crate::unsafe_stuff::slice_i16_to_u8_mut(&mut data[..sample_count]);
+            let byte_slice = crate::unsafe_stuff::slice_i16_to_u8_mut(&mut data);
 
-            if let Err(err) = file.read_exact(byte_slice) {
+            if let Err(err) = file.read_exact(&mut byte_slice[..sample_size]) {
                 log::error!("Failed to read sample data: {err}");
                 return Err(err);
             }

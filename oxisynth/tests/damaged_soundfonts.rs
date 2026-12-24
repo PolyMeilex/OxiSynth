@@ -145,3 +145,25 @@ fn samples_with_the_same_name_are_told_apart() {
 
     assert!(play_note(same_name) == play_note(font));
 }
+
+/// MuseScore's SF3 files can have sample data of odd length, and lack the padding
+/// byte that RIFF asks for after it.
+#[test]
+#[cfg(feature = "sf3")]
+fn an_sf3_file_with_an_odd_length_plays() {
+    let font = std::fs::read("../testdata/Boomwhacker.sf3").unwrap();
+    let find = |id: &[u8]| font.windows(4).rposition(|w| w == id).unwrap();
+    let (smpl, shdr) = (find(b"smpl"), find(b"shdr"));
+
+    // One more byte before the two samples, and all that this moves.
+    let mut odd = font.clone();
+    let list = smpl - 12;
+    let bounds = [20, 24, 66, 70].map(|field| shdr + 8 + field);
+    for at in [4, list + 4, smpl + 4].into_iter().chain(bounds) {
+        let value = u32::from_le_bytes(odd[at..at + 4].try_into().unwrap()) + 1;
+        odd[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    odd.insert(smpl + 8, 0);
+
+    assert!(play_note(odd) == play_note(font));
+}

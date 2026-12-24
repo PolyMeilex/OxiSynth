@@ -173,8 +173,22 @@ impl Iter {
             Err(err) => return Some(Err(err)),
         };
 
-        let len = chunk.len() as u64;
-        self.cur = self.cur + len + 8 + (len % 2);
+        self.cur = chunk.content_offset() + chunk.len() as u64;
+
+        // A chunk of odd length has a padding byte of 0 after it. Some SF3 files
+        // lack it, such as MuseScore's, and have the next chunk's ID there.
+        if chunk.len() % 2 == 1 && self.cur < self.end {
+            let mut next = [0; 1];
+            let read = stream
+                .seek(SeekFrom::Start(self.cur))
+                .and_then(|_| stream.read_exact(&mut next));
+            if let Err(err) = read {
+                return Some(Err(err));
+            }
+            if !next[0].is_ascii_alphabetic() {
+                self.cur += 1;
+            }
+        }
 
         Some(Ok(chunk))
     }
@@ -270,5 +284,33 @@ impl Chunk {
             cur: self.pos + 12,
             end: self.pos + 4 + (self.len as u64),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn child_ids(children: &[u8]) -> Vec<ChunkId> {
+        let mut file = b"RIFF".to_vec();
+        file.extend((children.len() as u32 + 4).to_le_bytes());
+        file.extend(b"sfbk");
+        file.extend(children);
+
+        let mut file = Cursor::new(file);
+        let mut iter = Chunk::read(&mut file, 0).unwrap().iter();
+        std::iter::from_fn(|| iter.next(&mut file))
+            .map(|chunk| chunk.unwrap().id())
+            .collect()
+    }
+
+    #[test]
+    fn odd_chunks_with_and_without_padding() {
+        let ids = [ChunkId::smpl, ChunkId::sm24];
+        assert_eq!(child_ids(b"smpl\x03\0\0\0abc\0sm24\0\0\0\0"), ids);
+        assert_eq!(child_ids(b"smpl\x03\0\0\0abcsm24\0\0\0\0"), ids);
+        assert_eq!(child_ids(b"smpl\x03\0\0\0abc\0"), ids[..1]);
+        assert_eq!(child_ids(b"smpl\x03\0\0\0abc"), ids[..1]);
     }
 }
