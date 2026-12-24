@@ -117,7 +117,7 @@ impl Mod {
                 ControllerPalette::General(g) => match g {
                     NoController => range1,
                     NoteOnVelocity => voice.vel() as f32,
-                    NoteOnKeyNumber => voice.key() as f32,
+                    NoteOnKeyNumber => voice.actual_key() as f32,
                     PolyPressure => chan.key_pressure(voice.key() as usize) as f32,
                     ChannelPressure => chan.channel_pressure() as f32,
                     PitchWheel => {
@@ -238,7 +238,7 @@ impl Mod {
                 ControllerPalette::General(g) => match g {
                     NoController => range2,
                     NoteOnVelocity => voice.vel() as f32,
-                    NoteOnKeyNumber => voice.key() as f32,
+                    NoteOnKeyNumber => voice.actual_key() as f32,
                     PolyPressure => chan.key_pressure(voice.key() as usize) as f32,
                     ChannelPressure => chan.channel_pressure() as f32,
                     PitchWheel => chan.pitch_bend() as f32,
