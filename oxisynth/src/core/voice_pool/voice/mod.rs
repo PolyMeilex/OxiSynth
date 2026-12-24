@@ -504,11 +504,19 @@ impl Voice {
                     self.volenv_val = env_value.clamp(0.0, 1.0);
                 }
             }
+            // The same for the modulation envelope: only its attack is convex.
+            self.modenv_val = self.modenv_level();
+
             self.volenv_section = EnvelopeStep::Release;
             self.volenv_count = 0;
             self.modenv_section = EnvelopeStep::Release;
             self.modenv_count = 0;
         }
+    }
+
+    /// What the modulation envelope applies to pitch and filter cutoff.
+    fn modenv_level(&self) -> f32 {
+        self.modenv_section.modenv_level(self.modenv_val)
     }
 
     pub(super) fn modulate(&mut self, channel: &Channel, ctrl: ModulateCtrl) {
@@ -1035,7 +1043,7 @@ impl Voice {
                     self.pitch
                         + self.modlfo_val * self.modlfo_to_pitch
                         + self.viblfo_val * self.viblfo_to_pitch
-                        + self.modenv_val * self.modenv_to_pitch,
+                        + self.modenv_level() * self.modenv_to_pitch,
                 ) / self.root_pitch;
 
                 // if phase_incr is not advancing, set it to the minimum fraction value (prevent stuckage)
@@ -1049,7 +1057,7 @@ impl Voice {
                 let fres = ct2hz(
                     self.fres
                         + self.modlfo_val * self.modlfo_to_fc
-                        + self.modenv_val * self.modenv_to_fc,
+                        + self.modenv_level() * self.modenv_to_fc,
                 );
 
                 // FIXME - Still potential for a click during turn on, can we interpolate
