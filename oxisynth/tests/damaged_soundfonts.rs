@@ -146,8 +146,8 @@ fn samples_with_the_same_name_are_told_apart() {
     assert!(play_note(same_name) == play_note(font));
 }
 
-/// MuseScore's SF3 files can have sample data of odd length, and lack the padding
-/// byte that RIFF asks for after it.
+/// Some SF3 files, such as FluidR3Mono_GM.sf3, have sample data of odd length, and
+/// lack the padding byte that RIFF asks for after it.
 #[test]
 #[cfg(feature = "sf3")]
 fn an_sf3_file_with_an_odd_length_plays() {

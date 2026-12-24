@@ -190,8 +190,8 @@ impl Iter {
         self.cur = chunk.content_offset() + chunk.len() as u64;
 
         // A chunk of odd length has a padding byte after it. Some SF3 files lack it,
-        // such as MuseScore's, and have the next chunk's ID there. No padding byte
-        // before an ID looks like another ID.
+        // such as FluidR3Mono_GM.sf3, and have the next chunk's ID there. No padding
+        // byte before an ID looks like another ID.
         if chunk.len() % 2 == 1 && self.cur < self.end {
             let mut next = [0; 4];
             let read = stream
