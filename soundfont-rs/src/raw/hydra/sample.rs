@@ -59,9 +59,11 @@ impl SampleHeader {
             0x14 => SampleLink::VorbisLeftSample,
             0x18 => SampleLink::VorbisLinkedSample,
 
-            v => {
-                return Err(Error::UnknownSampleType(v));
-            }
+            // Some files have other values here. Only these two bits matter for
+            // reading and playing a sample.
+            v if v & 0x8000 != 0 => SampleLink::RomMonoSample,
+            v if v & 0x10 != 0 => SampleLink::VorbisMonoSample,
+            _ => SampleLink::None,
         };
 
         Ok(Self {
