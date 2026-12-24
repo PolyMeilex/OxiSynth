@@ -90,6 +90,11 @@ fn damaged_sf2_does_not_panic() {
 #[cfg(feature = "sf3")]
 fn damaged_sf3_does_not_panic() {
     play_damaged("../testdata/Boomwhacker.sf3", 3);
+
+    let mut font = std::fs::read("../testdata/Boomwhacker.sf3").unwrap();
+    let vorbis = font.windows(4).position(|id| id == b"OggS").unwrap();
+    font[vorbis] = 0;
+    assert!(SoundFont::load(&mut Cursor::new(font)).is_err());
 }
 
 #[test]
