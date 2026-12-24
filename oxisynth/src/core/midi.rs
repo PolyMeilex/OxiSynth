@@ -470,7 +470,7 @@ fn cc(
         }
 
         AllSoundOff => {
-            voices.all_notes_off(channel, min_note_length_ticks);
+            voices.all_sounds_off(channel.id());
         }
 
         ResetAllControllers => {
@@ -490,7 +490,7 @@ fn cc(
 
                 // SontFont 2.01 NRPN Message (Sect. 9.6, p. 74)
                 if nrpn_msb == 120 && nrpn_lsb < 100 {
-                    if (nrpn_select as i32) < GeneratorType::last() as i32 {
+                    if (0..GeneratorType::last() as i16).contains(&nrpn_select) {
                         let scale_nrpn: f32 = gen_scale_nrpn(nrpn_select, data);
 
                         let param = GeneratorType::try_from(nrpn_select as u8).unwrap();
@@ -522,7 +522,7 @@ fn cc(
                             channel,
                             voices,
                             GeneratorType::CoarseTune,
-                            (value - 64) as f32,
+                            value as f32 - 64.0,
                         );
                     }
                     // TODO: This is fishy, for some reason those are missing from FluidLite, but
@@ -546,13 +546,13 @@ fn cc(
             // SontFont 2.01 NRPN Message (Sect. 9.6, p. 74)
             if channel.cc(NRPN_MSB as usize) == 120 {
                 if value == 100 {
-                    channel.set_nrpn_select(channel.nrpn_select() + 100);
+                    channel.set_nrpn_select(channel.nrpn_select().saturating_add(100));
                 } else if value == 101 {
-                    channel.set_nrpn_select(channel.nrpn_select() + 1000);
+                    channel.set_nrpn_select(channel.nrpn_select().saturating_add(1000));
                 } else if value == 102 {
-                    channel.set_nrpn_select(channel.nrpn_select() + 10000);
+                    channel.set_nrpn_select(channel.nrpn_select().saturating_add(10000));
                 } else if value < 100 {
-                    channel.set_nrpn_select(channel.nrpn_select() + value as i16);
+                    channel.set_nrpn_select(channel.nrpn_select().saturating_add(value as i16));
                 }
             }
             channel.set_nrpn_active(1);
