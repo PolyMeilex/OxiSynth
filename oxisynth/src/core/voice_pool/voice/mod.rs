@@ -224,6 +224,21 @@ pub(crate) struct Voice {
     b1_incr: f32,
 }
 
+/// The nominal pitch of `key` in cents.
+///
+/// `scale_tune` (cents per key) is how strongly the key number influences the
+/// pitch. The sample's root key is the one that keeps its pitch, whatever
+/// the scale tuning, as in FluidSynth.
+fn nominal_pitch(scale_tune: f64, key: u8, root_key: f64, tuning: Option<&[f64; 128]>) -> f64 {
+    match tuning {
+        Some(pitch) => {
+            let root_pitch = pitch[root_key.round().clamp(0.0, 127.0) as usize];
+            scale_tune / 100.0 * (pitch[key as usize] - root_pitch) + root_pitch
+        }
+        None => scale_tune * (key as f64 - root_key) + 100.0 * root_key,
+    }
+}
+
 impl Voice {
     pub(super) fn new(output_rate: f32, desc: VoiceDescriptor, note_id: usize) -> Voice {
         let mut volenv_data = Envelope::default();
@@ -676,16 +691,16 @@ impl Voice {
             dest_gen.mod_0 += modval as f64;
             i += 1
         }
-        let tuning = channel.tuning();
-        if let Some(tuning) = tuning {
-            self.gen[GeneratorType::Pitch].val = tuning.pitch[60]
-                + self.gen[GeneratorType::ScaleTune].val / 100.0f32 as f64
-                    * (tuning.pitch[self.key as usize] - tuning.pitch[60])
-        } else {
-            self.gen[GeneratorType::Pitch].val = self.gen[GeneratorType::ScaleTune].val
-                * (self.key as i32 as f32 - 60.0f32) as f64
-                + (100.0f32 * 60.0f32) as f64
-        }
+        let root_key = match self.gen[GeneratorType::OverrideRootKey].val {
+            root_key if root_key > -1.0 => root_key,
+            _ => self.sample.origpitch() as f64,
+        };
+        self.gen[GeneratorType::Pitch].val = nominal_pitch(
+            self.gen[GeneratorType::ScaleTune].val,
+            self.key,
+            root_key,
+            channel.tuning().map(|tuning| &tuning.pitch),
+        );
 
         for gen in list_of_generators_to_initialize.iter() {
             self.update_param(*gen);
@@ -1894,5 +1909,35 @@ impl Voice {
     #[inline(always)]
     pub(super) fn is_sustained(&self) -> bool {
         self.status == VoiceStatus::Sustained
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nominal_pitch;
+
+    #[test]
+    fn scale_tuning_keeps_the_root_key() {
+        // One semitone per key: the root key makes no difference.
+        assert_eq!(nominal_pitch(100.0, 64, 60.0, None), 6400.0);
+        assert_eq!(nominal_pitch(100.0, 64, 41.0, None), 6400.0);
+
+        // Otherwise the root key keeps its pitch, and the others move from it.
+        for scale_tune in [0.0, 10.0, 50.0] {
+            assert_eq!(nominal_pitch(scale_tune, 111, 111.0, None), 11100.0);
+        }
+        assert_eq!(nominal_pitch(0.0, 60, 111.0, None), 11100.0);
+        assert_eq!(nominal_pitch(10.0, 60, 111.0, None), 10590.0);
+    }
+
+    #[test]
+    fn scale_tuning_with_a_channel_tuning() {
+        let equal: [f64; 128] = std::array::from_fn(|key| key as f64 * 100.0);
+        for (scale_tune, key, root_key) in [(100.0, 64, 41.0), (50.0, 60, 72.0), (0.0, 60, 111.0)] {
+            assert_eq!(
+                nominal_pitch(scale_tune, key, root_key, Some(&equal)),
+                nominal_pitch(scale_tune, key, root_key, None)
+            );
+        }
     }
 }
