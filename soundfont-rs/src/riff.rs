@@ -136,6 +136,20 @@ impl ChunkId {
         /// The Sample Headers
         shdr,
     ];
+
+    /// Whether a SoundFont has chunks with this ID in one of its lists
+    #[rustfmt::skip]
+    fn is_list_member(self) -> bool {
+        matches!(
+            self,
+            Self::LIST
+                | Self::ifil | Self::isng | Self::INAM | Self::irom | Self::iver | Self::ICRD
+                | Self::IENG | Self::IPRD | Self::ICOP | Self::ICMT | Self::ISFT
+                | Self::smpl | Self::sm24
+                | Self::phdr | Self::pbag | Self::pmod | Self::pgen
+                | Self::inst | Self::ibag | Self::imod | Self::igen | Self::shdr
+        )
+    }
 }
 
 impl fmt::Debug for ChunkId {
@@ -175,17 +189,16 @@ impl Iter {
 
         self.cur = chunk.content_offset() + chunk.len() as u64;
 
-        // A chunk of odd length has a padding byte of 0 after it. Some SF3 files
-        // lack it, such as MuseScore's, and have the next chunk's ID there.
+        // A chunk of odd length has a padding byte after it. Some SF3 files lack it,
+        // such as MuseScore's, and have the next chunk's ID there. No padding byte
+        // before an ID looks like another ID.
         if chunk.len() % 2 == 1 && self.cur < self.end {
-            let mut next = [0; 1];
+            let mut next = [0; 4];
             let read = stream
                 .seek(SeekFrom::Start(self.cur))
                 .and_then(|_| stream.read_exact(&mut next));
-            if let Err(err) = read {
-                return Some(Err(err));
-            }
-            if !next[0].is_ascii_alphabetic() {
+            // Reading the next chunk reports an error, if there is a next chunk.
+            if read.is_err() || !ChunkId(next).is_list_member() {
                 self.cur += 1;
             }
         }
@@ -310,7 +323,14 @@ mod tests {
         let ids = [ChunkId::smpl, ChunkId::sm24];
         assert_eq!(child_ids(b"smpl\x03\0\0\0abc\0sm24\0\0\0\0"), ids);
         assert_eq!(child_ids(b"smpl\x03\0\0\0abcsm24\0\0\0\0"), ids);
+        assert_eq!(child_ids(b"smpl\x03\0\0\0abcXsm24\0\0\0\0"), ids);
         assert_eq!(child_ids(b"smpl\x03\0\0\0abc\0"), ids[..1]);
         assert_eq!(child_ids(b"smpl\x03\0\0\0abc"), ids[..1]);
+
+        // The length has the padding, and the file ends before it.
+        let mut file = Cursor::new(b"RIFF\x10\0\0\0sfbksmpl\x03\0\0\0abc");
+        let mut iter = Chunk::read(&mut file, 0).unwrap().iter();
+        assert_eq!(iter.next(&mut file).unwrap().unwrap().id(), ChunkId::smpl);
+        assert!(iter.next(&mut file).is_none());
     }
 }
