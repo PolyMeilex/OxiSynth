@@ -447,6 +447,10 @@ impl Voice {
 
         // If the voice is not yet in release state, put it into release state
         if self.volenv_section != EnvelopeStep::Release {
+            // Only the attack of the modulation envelope is convex, so keep
+            // the level it has reached.
+            self.modenv_val = self.modenv_level();
+
             self.volenv_section = EnvelopeStep::Release;
             self.volenv_count = 0;
             self.modenv_section = EnvelopeStep::Release;
@@ -927,6 +931,10 @@ impl Voice {
 
         // skip to the next section of the envelope if necessary
         while self.modenv_count >= env_data.count {
+            // The attack can end below its peak if a controller shortens it.
+            // Keep the level it has reached.
+            self.modenv_val = self.modenv_level();
+
             self.modenv_section.next();
             env_data = &self.modenv_data[self.modenv_section];
             self.modenv_count = 0;

@@ -74,6 +74,8 @@ mod tests {
         assert_eq!(attack(1.0), 1.0);
         // Halfway through, it is seven eighths of the way up.
         assert!((attack(0.5) - 0.875).abs() < 0.01, "{}", attack(0.5));
+        // It rises between two entries of the table too.
+        assert!(attack(0.25 / 127.0) < attack(0.75 / 127.0));
 
         for step in [
             EnvelopeStep::Hold,

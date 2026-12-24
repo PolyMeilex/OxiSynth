@@ -178,9 +178,11 @@ pub fn concave(val: f32) -> f32 {
 pub fn convex(val: f32) -> f32 {
     if val < 0.0 {
         0.0
-    } else if val > 127.0 {
+    } else if val >= 127.0 {
         1.0
     } else {
-        CONVEX_TAB[val as usize]
+        // Interpolate, so that the modulation envelope's attack has no steps
+        let i = val as usize;
+        CONVEX_TAB[i] + (CONVEX_TAB[i + 1] - CONVEX_TAB[i]) * (val - i as f32)
     }
 }
