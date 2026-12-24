@@ -47,14 +47,43 @@ fn data_after_the_soundfont_is_ignored() {
     }
 }
 
-#[test]
-fn an_unknown_sample_type_plays() {
-    let plain = std::fs::read("../testdata/sin.sf2").unwrap();
-    let mut font = plain.clone();
+fn with_sample_type(mut font: Vec<u8>, sample_type: u16) -> Vec<u8> {
     let shdr = font.windows(4).rposition(|w| w == b"shdr").unwrap() + 8;
     for header in 0..2 {
         // The type is the last field of a header's 46 bytes.
-        font[shdr + header * 46 + 44] = 3;
+        let field = shdr + header * 46 + 44;
+        font[field..field + 2].copy_from_slice(&sample_type.to_le_bytes());
     }
-    assert!(note(font) == note(plain));
+    font
+}
+
+#[test]
+fn an_unknown_sample_type_plays() {
+    let plain = std::fs::read("../testdata/sin.sf2").unwrap();
+    let expected = note(plain.clone());
+    assert!(expected.iter().any(|v| *v != 0.0));
+    for sample_type in [3, 9] {
+        assert!(note(with_sample_type(plain.clone(), sample_type)) == expected);
+    }
+}
+
+#[test]
+fn an_unusable_sample_is_silent() {
+    let plain = std::fs::read("../testdata/sin.sf2").unwrap();
+    // Unknown bits, a ROM sample, and Vorbis samples whose data isn't Vorbis.
+    for sample_type in [0x20, 0x4001, 0x8000, 0x10, 0x11, 0x13] {
+        let samples = note(with_sample_type(plain.clone(), sample_type));
+        assert!(samples.iter().all(|v| *v == 0.0), "{sample_type:#x}");
+    }
+}
+
+#[cfg(feature = "sf3")]
+#[test]
+fn vorbis_samples_in_a_file_with_version_2_play() {
+    let sf3 = std::fs::read("../testdata/Boomwhacker.sf3").unwrap();
+    let mut font = sf3.clone();
+    let version = font.windows(4).position(|w| w == b"ifil").unwrap() + 8;
+    assert_eq!(font[version], 3);
+    font[version] = 2;
+    assert!(note(font) == note(sf3));
 }

@@ -33,6 +33,7 @@ impl Sample {
     pub fn import(
         sample: &soundfont::raw::SampleHeader,
         data: SampleData,
+        #[cfg_attr(not(feature = "sf3"), allow(unused_variables))] version: u16,
     ) -> Result<Sample, LoadError> {
         let mut sample = Sample {
             name: sample.name.clone().into(),
@@ -56,6 +57,15 @@ impl Sample {
                 let end = sample.end as usize;
 
                 let sample_data = sample.data.as_byte_slice();
+
+                // In an SF2 file, the type can be wrong
+                let is_ogg = sample_data
+                    .get(start..)
+                    .is_some_and(|data| data.starts_with(b"OggS"));
+                if version != 3 && !is_ogg {
+                    log::warn!("Ignoring sample {:?}: not Vorbis data", sample.name);
+                    return Ok(sample);
+                }
 
                 use lewton::inside_ogg::OggStreamReader;
                 use std::io::Cursor;

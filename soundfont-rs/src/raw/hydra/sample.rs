@@ -59,9 +59,9 @@ impl SampleHeader {
             0x14 => SampleLink::VorbisLeftSample,
             0x18 => SampleLink::VorbisLinkedSample,
 
-            // Some files have other values here. Only these two bits matter for
-            // reading and playing a sample.
-            v if v & 0x8000 != 0 => SampleLink::RomMonoSample,
+            // Some files have other values here. A sample with a bit that no type uses
+            // may be compressed in an unknown way, so it gets ignored like a ROM sample.
+            v if v & !0x1f != 0 => SampleLink::RomMonoSample,
             v if v & 0x10 != 0 => SampleLink::VorbisMonoSample,
             _ => SampleLink::None,
         };

@@ -58,7 +58,7 @@ impl SoundFont {
         let mut samples = Vec::new();
 
         for sfsample in sf2.sample_headers.iter() {
-            let sample = Sample::import(sfsample, sample_data.clone())?;
+            let sample = Sample::import(sfsample, sample_data.clone(), sf2.info.version.major)?;
             samples.push(sample);
         }
 

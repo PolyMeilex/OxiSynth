@@ -203,7 +203,8 @@ fn inner_noteon(
                 continue;
             };
 
-            if sample.sample_type().is_rom() {
+            // Samples that are still compressed after loading can't be played
+            if sample.sample_type().is_rom() || sample.sample_type().is_vorbis() {
                 continue;
             }
 
