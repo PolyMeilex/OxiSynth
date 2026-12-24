@@ -36,8 +36,9 @@ pub struct RawSoundFontData {
 impl RawSoundFontData {
     pub fn load<F: Read + Seek>(file: &mut F) -> Result<Self, Error> {
         let sfbk = riff::Chunk::read(file, 0)?;
-        assert_eq!(sfbk.id(), ChunkId::RIFF);
-        assert_eq!(sfbk.read_type(file)?, ChunkId::sfbk);
+        if sfbk.id() != ChunkId::RIFF || sfbk.read_type(file)? != ChunkId::sfbk {
+            return Err(Error::UnexpectedMemberOfRoot(sfbk));
+        }
 
         let mut info = None;
         let mut sample_data = None;
@@ -47,7 +48,9 @@ impl RawSoundFontData {
         let mut iter = sfbk.iter();
         while let Some(ch) = iter.next(&mut file) {
             let ch = ch?;
-            assert_eq!(ch.id(), ChunkId::LIST);
+            if ch.id() != ChunkId::LIST {
+                return Err(Error::UnexpectedMemberOfRoot(ch));
+            }
 
             match ch.read_type(&mut file)? {
                 ChunkId::INFO => {

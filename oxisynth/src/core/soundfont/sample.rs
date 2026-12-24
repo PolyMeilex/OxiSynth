@@ -60,18 +60,27 @@ impl Sample {
                 use lewton::inside_ogg::OggStreamReader;
                 use std::io::Cursor;
 
-                let buf = Cursor::new(&sample_data[start..end]);
+                fn invalid(err: impl std::fmt::Display) -> LoadError {
+                    let err = err.to_string();
+                    std::io::Error::new(std::io::ErrorKind::InvalidData, err).into()
+                }
 
-                let mut reader = OggStreamReader::new(buf).unwrap();
+                let Some(ogg) = sample_data.get(start..end) else {
+                    return Err(invalid("a sample is outside of the sample data"));
+                };
+
+                let mut reader = OggStreamReader::new(Cursor::new(ogg)).map_err(invalid)?;
 
                 let mut new = Vec::new();
 
-                while let Some(mut pck) = reader.read_dec_packet().unwrap() {
-                    new.append(&mut pck[0]);
+                while let Some(mut pck) = reader.read_dec_packet().map_err(invalid)? {
+                    if let Some(channel) = pck.first_mut() {
+                        new.append(channel);
+                    }
                 }
 
                 sample.start = 0;
-                sample.end = (new.len() - 1) as u32;
+                sample.end = new.len().saturating_sub(1) as u32;
                 sample.data = SampleData::new(new.into());
 
                 // loop is fowled?? (cluck cluck :)
@@ -86,7 +95,7 @@ impl Sample {
                     } else {
                         // loop is fowled, sample is tiny (can't pad 8 samples)
                         sample.loop_start = sample.start + 1;
-                        sample.loop_end = sample.end - 1;
+                        sample.loop_end = sample.end.saturating_sub(1);
                     }
                 }
 
@@ -100,6 +109,15 @@ impl Sample {
                 };
             }
         }
+
+        // The synthesis reads `data` at these without looking whether they are
+        // in it. `end` is the last sample point, and the loop's end can be the
+        // one after it.
+        let len = sample.data.len() as u32;
+        sample.end = sample.end.min(len.saturating_sub(1));
+        sample.start = sample.start.min(sample.end);
+        sample.loop_start = sample.loop_start.min(len);
+        sample.loop_end = sample.loop_end.min(len);
 
         if sample.end - sample.start < 8 {
             log::warn!(

@@ -103,9 +103,11 @@ impl InstrumentZone {
                     vel_high = amount.high;
                 }
                 _ => {
-                    if let Ok(ty) = GeneratorType::try_from(ty) {
+                    if let (Ok(ty), Some(amount)) =
+                        (GeneratorType::try_from(ty), new_gen.amount.as_i16())
+                    {
                         // FIXME: some generators have an unsigned word amount value but i don't know which ones
-                        gen[ty].val = *new_gen.amount.as_i16().unwrap() as f64;
+                        gen[ty].val = *amount as f64;
                         gen[ty].flags = GEN_SET as u8;
                     }
                 }
@@ -113,7 +115,12 @@ impl InstrumentZone {
         }
 
         let sample = if let Some(sample_id) = zone.sample() {
-            let sample = sf2.sample_headers.get(*sample_id as usize).unwrap();
+            let Some(sample) = sf2.sample_headers.get(*sample_id as usize) else {
+                log::error!("Couldn't find sample {sample_id}");
+                return Err(LoadError::SampleNotFound {
+                    name: format!("Sample {sample_id}"),
+                });
+            };
             let name = &sample.name;
 
             // Find Sample by name:

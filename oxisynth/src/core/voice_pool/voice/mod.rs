@@ -732,8 +732,9 @@ impl Voice {
             self.end = start;
         }
 
-        // Zero length?
-        if self.start == self.end {
+        // Zero length, or too short for the interpolation, which reads up to
+        // three points before the end?
+        if self.start == self.end || self.end < 3 {
             self.off();
             return;
         }
@@ -763,8 +764,9 @@ impl Voice {
                 self.loopend = start;
             }
 
-            // Loop too short? Then don't loop.
-            if self.loopend < self.loopstart + 2 {
+            // Loop too short, also for the interpolation, which reads up to four
+            // points before its end? Then don't loop.
+            if self.loopend < self.loopstart + 2 || self.loopend < 4 {
                 self.gen[GeneratorType::SampleMode].val = SampleMode::UnLooped.as_f64();
             }
 

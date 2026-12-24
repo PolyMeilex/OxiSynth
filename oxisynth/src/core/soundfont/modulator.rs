@@ -42,10 +42,19 @@ impl Mod {
             amount = 0.0;
         }
 
+        let dest = match GeneratorType::const_try_from(dest as u8) {
+            Some(dest) => dest,
+            None => {
+                // There is no such generator: deactivate the modulator.
+                amount = 0.0;
+                GeneratorType::StartAddrOfs
+            }
+        };
+
         Self {
             src: mod_src.src,
             amount,
-            dest: GeneratorType::const_try_from(dest as u8).unwrap(), /* index of controlled generator */
+            dest,
             src2: mod_src.amt_src,
         }
     }

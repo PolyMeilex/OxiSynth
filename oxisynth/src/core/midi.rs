@@ -241,7 +241,7 @@ fn inner_noteon(
                 // list.
                 let mut mod_list_count = 0;
                 if let Some(global_inst_zone) = &mut global_inst_zone {
-                    for m in global_inst_zone.mods.iter() {
+                    for m in global_inst_zone.mods.iter().take(mod_list.len()) {
                         mod_list[mod_list_count] = Some(m);
                         mod_list_count += 1;
                     }
@@ -269,8 +269,11 @@ fn inner_noteon(
                         });
 
                     // Finally add the new modulator to to the list.
-                    mod_list[mod_list_count] = Some(m);
-                    mod_list_count += 1;
+                    // A voice has no room for more than fit in it.
+                    if let Some(free) = mod_list.get_mut(mod_list_count) {
+                        *free = Some(m);
+                        mod_list_count += 1;
+                    }
                 }
 
                 // Add instrument modulators (global / local) to the voice.
@@ -328,7 +331,7 @@ fn inner_noteon(
                 // Global preset zone, modulators: put them all into a list.
                 let mut mod_list_count = 0;
                 if let Some(global_preset_zone) = &mut global_preset_zone {
-                    for m in global_preset_zone.mods.iter() {
+                    for m in global_preset_zone.mods.iter().take(mod_list.len()) {
                         mod_list[mod_list_count] = Some(m);
                         mod_list_count += 1;
                     }
@@ -352,8 +355,11 @@ fn inner_noteon(
                         });
 
                     // Finally add the new modulator to the list.
-                    mod_list[mod_list_count] = Some(m);
-                    mod_list_count += 1;
+                    // A voice has no room for more than fit in it.
+                    if let Some(free) = mod_list.get_mut(mod_list_count) {
+                        *free = Some(m);
+                        mod_list_count += 1;
+                    }
                 }
 
                 // Add preset modulators (global / local) to the voice.

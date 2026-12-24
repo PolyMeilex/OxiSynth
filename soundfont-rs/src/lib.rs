@@ -52,7 +52,10 @@ impl SoundFont2 {
         ) -> Vec<Zone> {
             let mut zone_items = Vec::new();
             for j in start..end {
-                let curr = zones.get(j).unwrap();
+                // A damaged file can name zones that aren't there.
+                let Some(curr) = zones.get(j) else {
+                    break;
+                };
                 let next = zones.get(j + 1);
 
                 let mod_list = {

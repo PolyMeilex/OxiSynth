@@ -117,9 +117,11 @@ impl PresetZone {
                     vel_high = amount.high;
                 }
                 _ => {
-                    if let Ok(ty) = GeneratorType::try_from(ty) {
+                    if let (Ok(ty), Some(amount)) =
+                        (GeneratorType::try_from(ty), sfgen.amount.as_i16())
+                    {
                         // FIXME: some generators have an unsigned word amount value but i don't know which ones
-                        gen[ty].val = *sfgen.amount.as_i16().unwrap() as f64;
+                        gen[ty].val = *amount as f64;
                         gen[ty].flags = GEN_SET as u8;
                     }
                 }
@@ -127,8 +129,13 @@ impl PresetZone {
         }
 
         let inst = if let Some(id) = zone.instrument() {
-            let i = Instrument::import(sf2, &sf2.instruments[*id as usize], samples)?;
-            Some(i)
+            let Some(instrument) = sf2.instruments.get(*id as usize) else {
+                log::error!("Couldn't find instrument {id}");
+                return Err(LoadError::SampleNotFound {
+                    name: format!("Instrument {id}"),
+                });
+            };
+            Some(Instrument::import(sf2, instrument, samples)?)
         } else {
             None
         };
