@@ -75,9 +75,9 @@ impl Sample {
                 sample.data = SampleData::new(new.into());
 
                 // loop is fowled?? (cluck cluck :)
-                if sample.loop_end > sample.end
+                // `end` is the last point, and the loop's end can be the one after it.
+                if sample.loop_end > sample.end + 1
                     || sample.loop_start >= sample.loop_end
-                    || sample.loop_start <= sample.start
                 {
                     // can pad loop by 8 samples and ensure at least 4 for loop (2*8+4)
                     if (sample.end - sample.start) >= 20 {
