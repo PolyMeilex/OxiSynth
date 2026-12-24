@@ -135,16 +135,16 @@ impl Voice {
         let mut dsp_i: usize = 0;
         loop {
             // round to nearest point
-            let mut dsp_phase_index = ((dsp_phase + 0x80000000) >> 32) as usize;
+            let mut dsp_phase_index = (dsp_phase.wrapping_add(0x80000000) >> 32) as usize;
 
             // interpolate sequence of sample points
             while dsp_i < 64 && dsp_phase_index <= end_index {
                 dsp_buf[dsp_i] = dsp_amp * dsp_data[dsp_phase_index] as f32;
 
                 // increment phase and amplitude
-                dsp_phase += dsp_phase_incr;
+                dsp_phase = dsp_phase.wrapping_add(dsp_phase_incr);
                 // round to nearest point
-                dsp_phase_index = ((dsp_phase + 0x80000000) >> 32) as usize;
+                dsp_phase_index = (dsp_phase.wrapping_add(0x80000000) >> 32) as usize;
                 dsp_amp += dsp_amp_incr;
                 dsp_i += 1;
             }
@@ -154,7 +154,8 @@ impl Voice {
             }
             // go back to loop start
             if dsp_phase_index > end_index {
-                dsp_phase -= ((self.loopend - self.loopstart) as u64) << 32;
+                // Up to half a point before index 0, when the loop starts there.
+                dsp_phase = dsp_phase.wrapping_sub(((self.loopend - self.loopstart) as u64) << 32);
                 self.has_looped = true;
             }
 
@@ -452,7 +453,8 @@ impl Voice {
 
         // add 1/2 sample to dsp_phase since 7th order interpolation is centered on
         // the 4th sample point
-        let mut dsp_phase = self.phase + 0x80000000;
+        // (the phase can be up to half a point before index 0)
+        let mut dsp_phase = self.phase.wrapping_add(0x80000000);
 
         // voice is currently looping?
         let looping = SampleMode::from_val(self.gen[GeneratorType::SampleMode].val)
@@ -686,7 +688,7 @@ impl Voice {
 
         // sub 1/2 sample from dsp_phase since 7th order interpolation is centered on
         // the 4th sample point (correct back to real value)
-        let dsp_phase = dsp_phase - 0x80000000;
+        let dsp_phase = dsp_phase.wrapping_sub(0x80000000);
 
         self.phase = dsp_phase;
         self.amp = dsp_amp;
