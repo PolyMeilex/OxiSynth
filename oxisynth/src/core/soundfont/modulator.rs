@@ -372,9 +372,8 @@ pub mod default {
     /// 8.4.1  MIDI Note-On Velocity to Initial Attenuation
     pub const DEFAULT_VEL2ATT_MOD: Mod = Mod::const_from(&default_modulators::DEFAULT_VEL2ATT_MOD);
 
-    /// 8.4.2  MIDI Note-On Velocity to Filter Cutoff
-    pub const DEFAULT_VEL2FILTER_MOD: Mod =
-        Mod::const_from(&default_modulators::DEFAULT_VEL2FILTER_MOD);
+    // 8.4.2  MIDI Note-On Velocity to Filter Cutoff: left out, see
+    // `Voice::add_default_mods`.
 
     /// 8.4.3  MIDI Channel Pressure to Vibrato LFO Pitch Depth
     pub const DEFAULT_AT2VIBLFO_MOD: Mod =
