@@ -408,7 +408,8 @@ impl Voice {
     pub fn add_default_mods(&mut self) {
         use crate::core::soundfont::modulator::default::*;
         self.add_mod(&DEFAULT_VEL2ATT_MOD, VoiceAddMode::Default);
-        self.add_mod(&DEFAULT_VEL2FILTER_MOD, VoiceAddMode::Default);
+        // SF2.01 section 8.4.2's default modulator, from velocity to filter
+        // cutoff, is left out on purpose. FluidSynth has it without effect too.
         self.add_mod(&DEFAULT_AT2VIBLFO_MOD, VoiceAddMode::Default);
         self.add_mod(&DEFAULT_MOD2VIBLFO_MOD, VoiceAddMode::Default);
         self.add_mod(&DEFAULT_ATT_MOD, VoiceAddMode::Default);
