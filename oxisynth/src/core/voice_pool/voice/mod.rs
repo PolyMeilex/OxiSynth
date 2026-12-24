@@ -680,10 +680,10 @@ impl Voice {
         if let Some(tuning) = tuning {
             self.gen[GeneratorType::Pitch].val = tuning.pitch[60]
                 + self.gen[GeneratorType::ScaleTune].val / 100.0f32 as f64
-                    * (tuning.pitch[self.key as usize] - tuning.pitch[60])
+                    * (tuning.pitch[self.actual_key() as usize] - tuning.pitch[60])
         } else {
             self.gen[GeneratorType::Pitch].val = self.gen[GeneratorType::ScaleTune].val
-                * (self.key as i32 as f32 - 60.0f32) as f64
+                * (self.actual_key() as i32 as f32 - 60.0f32) as f64
                 + (100.0f32 * 60.0f32) as f64
         }
 
@@ -1346,7 +1346,7 @@ impl Voice {
                 + (self.gen[gen_key2base].val
                     + self.gen[gen_key2base].mod_0
                     + self.gen[gen_key2base].nrpn)
-                    * (60.0 - self.key as f64);
+                    * (60.0 - self.actual_key() as f64);
         if is_decay != 0 {
             if timecents > 8000.0 {
                 timecents = 8000.0;
@@ -1582,11 +1582,9 @@ impl Voice {
                 //
                 // There is a flag, which should indicate, whether a generator is
                 // enabled or not.  But here we rely on the default value of -1.
-                let val = gen_sum!(GeneratorType::KeyNum);
-
-                if val >= 0.0 {
-                    self.key = val as u8;
-                }
+                //
+                // `actual_key` applies it. The voice's key stays the one that was
+                // played, or a note-off would never find it.
             }
 
             GeneratorType::Velocity => {
@@ -1844,8 +1842,24 @@ impl Voice {
 
 impl Voice {
     #[inline(always)]
+    /// The key that was played.
     pub(crate) fn key(&self) -> u8 {
         self.key
+    }
+
+    /// The key that the voice sounds as: the one the KeyNum generator forces, or
+    /// the one that was played.
+    pub(crate) fn actual_key(&self) -> u8 {
+        let Generator {
+            val, mod_0, nrpn, ..
+        } = &self.gen[GeneratorType::KeyNum];
+        let forced = val + mod_0 + nrpn;
+
+        if forced >= 0.0 {
+            forced.min(127.0) as u8
+        } else {
+            self.key
+        }
     }
 
     #[inline(always)]
