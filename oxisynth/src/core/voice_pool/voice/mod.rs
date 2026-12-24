@@ -447,6 +447,10 @@ impl Voice {
 
         // If the voice is not yet in release state, put it into release state
         if self.volenv_section != EnvelopeStep::Release {
+            // Only the attack of the modulation envelope is convex, so keep
+            // the level it has reached.
+            self.modenv_val = self.modenv_level();
+
             self.volenv_section = EnvelopeStep::Release;
             self.volenv_count = 0;
             self.modenv_section = EnvelopeStep::Release;
@@ -504,11 +508,19 @@ impl Voice {
                     self.volenv_val = env_value.clamp(0.0, 1.0);
                 }
             }
+            // The same for the modulation envelope: only its attack is convex.
+            self.modenv_val = self.modenv_level();
+
             self.volenv_section = EnvelopeStep::Release;
             self.volenv_count = 0;
             self.modenv_section = EnvelopeStep::Release;
             self.modenv_count = 0;
         }
+    }
+
+    /// What the modulation envelope applies to pitch and filter cutoff.
+    fn modenv_level(&self) -> f32 {
+        self.modenv_section.modenv_level(self.modenv_val)
     }
 
     pub(super) fn modulate(&mut self, channel: &Channel, ctrl: ModulateCtrl) {
@@ -919,6 +931,10 @@ impl Voice {
 
         // skip to the next section of the envelope if necessary
         while self.modenv_count >= env_data.count {
+            // The attack can end below its peak if a controller shortens it.
+            // Keep the level it has reached.
+            self.modenv_val = self.modenv_level();
+
             self.modenv_section.next();
             env_data = &self.modenv_data[self.modenv_section];
             self.modenv_count = 0;
@@ -1035,7 +1051,7 @@ impl Voice {
                     self.pitch
                         + self.modlfo_val * self.modlfo_to_pitch
                         + self.viblfo_val * self.viblfo_to_pitch
-                        + self.modenv_val * self.modenv_to_pitch,
+                        + self.modenv_level() * self.modenv_to_pitch,
                 ) / self.root_pitch;
 
                 // if phase_incr is not advancing, set it to the minimum fraction value (prevent stuckage)
@@ -1049,7 +1065,7 @@ impl Voice {
                 let fres = ct2hz(
                     self.fres
                         + self.modlfo_val * self.modlfo_to_fc
-                        + self.modenv_val * self.modenv_to_fc,
+                        + self.modenv_level() * self.modenv_to_fc,
                 );
 
                 // FIXME - Still potential for a click during turn on, can we interpolate
