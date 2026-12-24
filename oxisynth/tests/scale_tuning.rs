@@ -34,6 +34,16 @@ fn scale_tuning_keeps_the_pitch_of_the_root_key() {
         let at = font.windows(4).rposition(|w| w == release).unwrap();
         font[at..at + 4].copy_from_slice(&[56, 0, 0, 0]);
     };
+    // With no valid root key either, key 60 stands in for it, and the sample
+    // still plays at its own pitch.
+    let no_root_key = |font: &mut Vec<u8>| {
+        no_scale(font);
+        let override_root_key = [58, 0, 57, 0];
+        let at = font.windows(4).rposition(|w| w == override_root_key);
+        font[at.unwrap() + 2] = 255;
+        let header = font.windows(8).rposition(|w| w == b"Sine A2 ");
+        font[header.unwrap() + 40] = 255;
+    };
     let cycles = |samples: Vec<f32>| {
         let rises = samples.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0);
         rises.count()
@@ -41,4 +51,5 @@ fn scale_tuning_keeps_the_pitch_of_the_root_key() {
 
     assert!((328..=331).contains(&cycles(sine(64, 127, |_| {}))));
     assert!((218..=221).contains(&cycles(sine(64, 127, no_scale))));
+    assert!((218..=221).contains(&cycles(sine(64, 127, no_root_key))));
 }

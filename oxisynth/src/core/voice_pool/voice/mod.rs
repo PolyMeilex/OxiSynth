@@ -645,6 +645,16 @@ impl Voice {
         lower_bound
     }
 
+    /// The sample's root key: the zone's override, or the sample's own. Key 60
+    /// stands in for one above 127 (SF2.01 section 7.10).
+    fn root_key(&self) -> f64 {
+        let own = self.sample.origpitch() as f64;
+        [self.gen[GeneratorType::OverrideRootKey].val, own]
+            .into_iter()
+            .find(|key| (0.0..=127.0).contains(key))
+            .unwrap_or(60.0)
+    }
+
     fn calculate_runtime_synthesis_parameters(&mut self, channel: &Channel) {
         let list_of_generators_to_initialize: [GeneratorType; 34] = [
             GeneratorType::StartAddrOfs,
@@ -691,14 +701,10 @@ impl Voice {
             dest_gen.mod_0 += modval as f64;
             i += 1
         }
-        let root_key = match self.gen[GeneratorType::OverrideRootKey].val {
-            root_key if root_key > -1.0 => root_key,
-            _ => self.sample.origpitch() as f64,
-        };
         self.gen[GeneratorType::Pitch].val = nominal_pitch(
             self.gen[GeneratorType::ScaleTune].val,
             self.key,
-            root_key,
+            self.root_key(),
             channel.tuning().map(|tuning| &tuning.pitch),
         );
 
@@ -1461,16 +1467,7 @@ impl Voice {
                 // NOTE: origpitch sets MIDI root note while pitchadj is a fine tuning amount
                 // which offsets the original rate.  This means that the fine tuning is
                 // inverted with respect to the root note (so subtract it, not add).
-
-                // FIXME: use flag instead of -1
-                if self.gen[GeneratorType::OverrideRootKey].val > -1.0 {
-                    self.root_pitch = (self.gen[GeneratorType::OverrideRootKey].val * 100.0
-                        - self.sample.pitchadj() as f64)
-                        as f32
-                } else {
-                    self.root_pitch =
-                        self.sample.origpitch() as f32 * 100.0 - self.sample.pitchadj() as f32
-                }
+                self.root_pitch = (self.root_key() * 100.0 - self.sample.pitchadj() as f64) as f32;
                 self.root_pitch = ct2hz(self.root_pitch);
 
                 self.root_pitch *= self.output_rate / self.sample.sample_rate() as f32
