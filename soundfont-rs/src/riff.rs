@@ -136,6 +136,20 @@ impl ChunkId {
         /// The Sample Headers
         shdr,
     ];
+
+    /// Whether a SoundFont has chunks with this ID in one of its lists
+    #[rustfmt::skip]
+    fn is_list_member(self) -> bool {
+        matches!(
+            self,
+            Self::LIST
+                | Self::ifil | Self::isng | Self::INAM | Self::irom | Self::iver | Self::ICRD
+                | Self::IENG | Self::IPRD | Self::ICOP | Self::ICMT | Self::ISFT
+                | Self::smpl | Self::sm24
+                | Self::phdr | Self::pbag | Self::pmod | Self::pgen
+                | Self::inst | Self::ibag | Self::imod | Self::igen | Self::shdr
+        )
+    }
 }
 
 impl fmt::Debug for ChunkId {
@@ -173,8 +187,21 @@ impl Iter {
             Err(err) => return Some(Err(err)),
         };
 
-        let len = chunk.len() as u64;
-        self.cur = self.cur + len + 8 + (len % 2);
+        self.cur = chunk.content_offset() + chunk.len() as u64;
+
+        // A chunk of odd length has a padding byte after it. Some SF3 files lack it,
+        // such as FluidR3Mono_GM.sf3, and have the next chunk's ID there. No padding
+        // byte before an ID looks like another ID.
+        if chunk.len() % 2 == 1 && self.cur < self.end {
+            let mut next = [0; 4];
+            let read = stream
+                .seek(SeekFrom::Start(self.cur))
+                .and_then(|_| stream.read_exact(&mut next));
+            // Reading the next chunk reports an error, if there is a next chunk.
+            if read.is_err() || !ChunkId(next).is_list_member() {
+                self.cur += 1;
+            }
+        }
 
         Some(Ok(chunk))
     }
@@ -254,8 +281,12 @@ impl Chunk {
 
         io.seek(SeekFrom::Start(self.content_offset()))?;
 
-        buff.resize(self.len as usize, 0);
-        io.read_exact(buff)?;
+        // The length can be wrong, so don't allocate it before the file is read.
+        buff.clear();
+        let read = io.by_ref().take(self.len as u64).read_to_end(buff)?;
+        if read != self.len as usize {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
 
         Ok(buff)
     }
@@ -266,5 +297,40 @@ impl Chunk {
             cur: self.pos + 12,
             end: self.pos + 4 + (self.len as u64),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn child_ids(children: &[u8]) -> Vec<ChunkId> {
+        let mut file = b"RIFF".to_vec();
+        file.extend((children.len() as u32 + 4).to_le_bytes());
+        file.extend(b"sfbk");
+        file.extend(children);
+
+        let mut file = Cursor::new(file);
+        let mut iter = Chunk::read(&mut file, 0).unwrap().iter();
+        std::iter::from_fn(|| iter.next(&mut file))
+            .map(|chunk| chunk.unwrap().id())
+            .collect()
+    }
+
+    #[test]
+    fn odd_chunks_with_and_without_padding() {
+        let ids = [ChunkId::smpl, ChunkId::sm24];
+        assert_eq!(child_ids(b"smpl\x03\0\0\0abc\0sm24\0\0\0\0"), ids);
+        assert_eq!(child_ids(b"smpl\x03\0\0\0abcsm24\0\0\0\0"), ids);
+        assert_eq!(child_ids(b"smpl\x03\0\0\0abcXsm24\0\0\0\0"), ids);
+        assert_eq!(child_ids(b"smpl\x03\0\0\0abc\0"), ids[..1]);
+        assert_eq!(child_ids(b"smpl\x03\0\0\0abc"), ids[..1]);
+
+        // The length has the padding, and the file ends before it.
+        let mut file = Cursor::new(b"RIFF\x10\0\0\0sfbksmpl\x03\0\0\0abc");
+        let mut iter = Chunk::read(&mut file, 0).unwrap().iter();
+        assert_eq!(iter.next(&mut file).unwrap().unwrap().id(), ChunkId::smpl);
+        assert!(iter.next(&mut file).is_none());
     }
 }

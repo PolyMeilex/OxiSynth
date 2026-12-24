@@ -15,11 +15,7 @@ pub struct Instrument {
 }
 
 impl Instrument {
-    pub fn import(
-        sf2: &soundfont::SoundFont2,
-        inst: &soundfont::Instrument,
-        samples: &[Sample],
-    ) -> Result<Self, LoadError> {
+    pub fn import(inst: &soundfont::Instrument, samples: &[Sample]) -> Result<Self, LoadError> {
         let name = if !inst.header.name.is_empty() {
             inst.header.name.clone()
         } else {
@@ -31,7 +27,7 @@ impl Instrument {
 
         for (id, zone) in inst.zones.iter().enumerate() {
             let name = format!("{}/{}", inst.header.name, id);
-            let zone = InstrumentZone::import(name, sf2, zone, samples)?;
+            let zone = InstrumentZone::import(name, zone, samples)?;
             if id == 0 && zone.sample.is_none() {
                 global_zone = Some(zone);
             } else {
@@ -71,7 +67,6 @@ pub struct InstrumentZone {
 impl InstrumentZone {
     fn import(
         name: String,
-        sf2: &soundfont::SoundFont2,
         zone: &soundfont::Zone,
         samples: &[Sample],
     ) -> Result<InstrumentZone, LoadError> {
@@ -103,9 +98,11 @@ impl InstrumentZone {
                     vel_high = amount.high;
                 }
                 _ => {
-                    if let Ok(ty) = GeneratorType::try_from(ty) {
+                    if let (Ok(ty), Some(amount)) =
+                        (GeneratorType::try_from(ty), new_gen.amount.as_i16())
+                    {
                         // FIXME: some generators have an unsigned word amount value but i don't know which ones
-                        gen[ty].val = *new_gen.amount.as_i16().unwrap() as f64;
+                        gen[ty].val = *amount as f64;
                         gen[ty].flags = GEN_SET as u8;
                     }
                 }
@@ -113,21 +110,14 @@ impl InstrumentZone {
         }
 
         let sample = if let Some(sample_id) = zone.sample() {
-            let sample = sf2.sample_headers.get(*sample_id as usize).unwrap();
-            let name = &sample.name;
-
-            // Find Sample by name:
-            let sample = samples
-                .iter()
-                .find(|sample| sample.name() == name.as_str())
-                .cloned();
-
-            if sample.is_none() {
-                log::error!("Couldn't find sample: {name:?}");
-                return Err(LoadError::SampleNotFound { name: name.clone() });
-            }
-
-            sample
+            // `samples` has the order of the sample headers. Names can repeat.
+            let Some(sample) = samples.get(*sample_id as usize) else {
+                log::error!("Couldn't find sample {sample_id}");
+                return Err(LoadError::SampleNotFound {
+                    name: format!("#{sample_id}"),
+                });
+            };
+            Some(sample.clone())
         } else {
             None
         };

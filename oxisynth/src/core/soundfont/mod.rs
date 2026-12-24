@@ -53,7 +53,10 @@ impl SoundFont {
 
         let sf2 = sf2.sort_presets();
 
-        let sample_data = SampleData::load(file, sf2.sample_data.smpl.as_ref().unwrap())?;
+        let Some(smpl) = sf2.sample_data.smpl.as_ref() else {
+            return Err(soundfont::Error::from(soundfont::error::MissingChunk::SampleData).into());
+        };
+        let sample_data = SampleData::load(file, smpl)?;
 
         let mut samples = Vec::new();
 

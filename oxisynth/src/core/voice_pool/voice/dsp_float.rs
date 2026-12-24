@@ -109,6 +109,23 @@ fn phase_set_float(b: f32) -> u64 {
     left | right
 }
 
+/// Moves a phase that is past the end of the loop back by whole loops, in one step:
+/// a high sample rate in the file can put it millions of loops ahead.
+///
+/// Without interpolation, the last half point before the end counts as past it. In a
+/// loop that starts at 0, that gives a phase below 0, which wraps around.
+#[inline(always)]
+fn wrap_to_loop(dsp_phase: u64, loopstart: u32, loopend: u32) -> u64 {
+    let loop_len = ((loopend - loopstart) as u64) << 32;
+    let past_end = dsp_phase.saturating_sub((loopend as u64) << 32);
+
+    if past_end < loop_len {
+        dsp_phase.wrapping_sub(loop_len)
+    } else {
+        dsp_phase - (past_end / loop_len + 1) * loop_len
+    }
+}
+
 impl Voice {
     /// No interpolation. Just take the sample, which is closest to
     /// the playback pointer.  Questionable quality, but very
@@ -135,16 +152,16 @@ impl Voice {
         let mut dsp_i: usize = 0;
         loop {
             // round to nearest point
-            let mut dsp_phase_index = ((dsp_phase + 0x80000000) >> 32) as usize;
+            let mut dsp_phase_index = (dsp_phase.wrapping_add(0x80000000) >> 32) as usize;
 
             // interpolate sequence of sample points
             while dsp_i < 64 && dsp_phase_index <= end_index {
                 dsp_buf[dsp_i] = dsp_amp * dsp_data[dsp_phase_index] as f32;
 
                 // increment phase and amplitude
-                dsp_phase += dsp_phase_incr;
+                dsp_phase = dsp_phase.wrapping_add(dsp_phase_incr);
                 // round to nearest point
-                dsp_phase_index = ((dsp_phase + 0x80000000) >> 32) as usize;
+                dsp_phase_index = (dsp_phase.wrapping_add(0x80000000) >> 32) as usize;
                 dsp_amp += dsp_amp_incr;
                 dsp_i += 1;
             }
@@ -154,7 +171,7 @@ impl Voice {
             }
             // go back to loop start
             if dsp_phase_index > end_index {
-                dsp_phase -= ((self.loopend - self.loopstart) as u64) << 32;
+                dsp_phase = wrap_to_loop(dsp_phase, self.loopstart, self.loopend);
                 self.has_looped = true;
             }
 
@@ -254,7 +271,7 @@ impl Voice {
 
             // go back to loop start (if past
             if dsp_phase_index > end_index {
-                dsp_phase -= ((self.loopend - self.loopstart) as u64) << 32;
+                dsp_phase = wrap_to_loop(dsp_phase, self.loopstart, self.loopend);
                 self.has_looped = true;
             }
 
@@ -416,7 +433,7 @@ impl Voice {
 
             // go back to loop start
             if dsp_phase_index > end_index {
-                dsp_phase -= ((self.loopend - self.loopstart) as u64) << 32;
+                dsp_phase = wrap_to_loop(dsp_phase, self.loopstart, self.loopend);
                 if !self.has_looped {
                     self.has_looped = true;
                     start_index = self.loopstart as usize;
@@ -664,7 +681,7 @@ impl Voice {
 
             // go back to loop start
             if dsp_phase_index > end_index {
-                dsp_phase -= ((self.loopend - self.loopstart) as u64) << 32;
+                dsp_phase = wrap_to_loop(dsp_phase, self.loopstart, self.loopend);
 
                 if !self.has_looped {
                     self.has_looped = true;
