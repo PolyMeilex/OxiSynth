@@ -732,8 +732,9 @@ impl Voice {
             self.end = start;
         }
 
-        // Zero length?
-        if self.start == self.end {
+        // Zero length, or too short for the interpolation, which reads up to
+        // three points before the end?
+        if self.start == self.end || self.end < 3 {
             self.off();
             return;
         }
@@ -763,9 +764,11 @@ impl Voice {
                 self.loopend = start;
             }
 
-            // Loop too short? Then don't loop.
-            if self.loopend < self.loopstart + 2 {
+            // Loop too short, also for the interpolation, which reads up to four
+            // points before its end? Then don't loop.
+            if self.loopend < self.loopstart + 2 || self.loopend < 4 {
                 self.gen[GeneratorType::SampleMode].val = SampleMode::UnLooped.as_f64();
+                self.has_looped = false;
             }
 
             // The loop points may have changed. Obtain a new estimate for the loop volume.
@@ -823,8 +826,21 @@ impl Voice {
             // actions required.
             let index_in_sample: i32 = (self.phase >> 32i32) as u32 as i32;
             if index_in_sample >= self.loopend as i32 {
-                self.phase = (self.loopstart as u64) << 32i32
+                self.phase = (self.loopstart as u64) << 32i32;
+                self.has_looped = true;
             }
+        }
+
+        // The interpolation reads up to three points before the phase, except at
+        // the start point or, once it has looped, at the loop's start. If one of
+        // these has moved, the phase can be before it, and the data can start there.
+        let first_index = if self.has_looped {
+            self.loopstart
+        } else {
+            self.start
+        };
+        if (self.phase as i64) < (first_index.min(3) as i64) << 32 {
+            self.phase = (first_index as u64) << 32;
         }
 
         // Sample sanity has been assured. Don't check again, until some
@@ -1392,9 +1408,9 @@ impl Voice {
         }
 
         /// `check_sample_sanity` moves the point back into the sample.
-        fn add_offset(point: &mut u32, unit: u32, offset: f32) {
-            let moved = *point as i64 + unit as i64 * offset as i64;
-            *point = moved.clamp(0, u32::MAX as i64) as u32;
+        fn add_offsets(point: u32, fine: f32, coarse: f32) -> u32 {
+            let moved = point as i64 + fine as i32 as i64 + 32768 * (coarse as i32 as i64);
+            moved.clamp(0, u32::MAX as i64) as u32
         }
 
         match gen {
@@ -1635,59 +1651,43 @@ impl Voice {
             // end point ahead of the loop start point => invalid, then
             // move the loop start point forward => valid again.
             GeneratorType::StartAddrOfs | GeneratorType::StartAddrCoarseOfs => {
-                self.start = self.sample.start();
-                add_offset(&mut self.start, 1, gen_sum!(GeneratorType::StartAddrOfs));
-                add_offset(
-                    &mut self.start,
-                    32768,
+                self.start = add_offsets(
+                    self.sample.start(),
+                    gen_sum!(GeneratorType::StartAddrOfs),
                     gen_sum!(GeneratorType::StartAddrCoarseOfs),
                 );
 
-                self.check_sample_sanity_flag = SampleSanity::CHECK;
+                self.check_sample_sanity_flag |= SampleSanity::CHECK;
             }
 
             GeneratorType::EndAddrOfs | GeneratorType::EndAddrCoarseOfs => {
-                self.end = self.sample.end();
-                add_offset(&mut self.end, 1, gen_sum!(GeneratorType::EndAddrOfs));
-                add_offset(
-                    &mut self.end,
-                    32768,
+                self.end = add_offsets(
+                    self.sample.end(),
+                    gen_sum!(GeneratorType::EndAddrOfs),
                     gen_sum!(GeneratorType::EndAddrCoarseOfs),
                 );
 
-                self.check_sample_sanity_flag = SampleSanity::CHECK;
+                self.check_sample_sanity_flag |= SampleSanity::CHECK;
             }
 
             GeneratorType::StartLoopAddrOfs | GeneratorType::StartLoopAddrCoarseOfs => {
-                self.loopstart = self.sample.loop_start();
-                add_offset(
-                    &mut self.loopstart,
-                    1,
+                self.loopstart = add_offsets(
+                    self.sample.loop_start(),
                     gen_sum!(GeneratorType::StartLoopAddrOfs),
-                );
-                add_offset(
-                    &mut self.loopstart,
-                    32768,
                     gen_sum!(GeneratorType::StartLoopAddrCoarseOfs),
                 );
 
-                self.check_sample_sanity_flag = SampleSanity::CHECK;
+                self.check_sample_sanity_flag |= SampleSanity::CHECK;
             }
 
             GeneratorType::EndLoopAddrOfs | GeneratorType::EndLoopAddrCoarseOfs => {
-                self.loopend = self.sample.loop_end();
-                add_offset(
-                    &mut self.loopend,
-                    1,
+                self.loopend = add_offsets(
+                    self.sample.loop_end(),
                     gen_sum!(GeneratorType::EndLoopAddrOfs),
-                );
-                add_offset(
-                    &mut self.loopend,
-                    32768,
                     gen_sum!(GeneratorType::EndLoopAddrCoarseOfs),
                 );
 
-                self.check_sample_sanity_flag = SampleSanity::CHECK;
+                self.check_sample_sanity_flag |= SampleSanity::CHECK;
             }
 
             // volume envelope

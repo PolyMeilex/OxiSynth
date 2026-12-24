@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use oxisynth::{MidiEvent, SoundFont, Synth, SynthDescriptor};
+use oxisynth::{GeneratorType, InterpolationMethod, MidiEvent, SoundFont, Synth, SynthDescriptor};
 
 fn synth(font: Vec<u8>) -> Synth {
     let mut synth = Synth::new(SynthDescriptor {
@@ -44,6 +44,7 @@ fn font_with(generators: &[(u16, i16)]) -> Vec<u8> {
 const END: u16 = 1;
 const START_LOOP: u16 = 2;
 const END_LOOP: u16 = 3;
+const START_LOOP_COARSE: u16 = 45;
 const SAMPLE_MODES: u16 = 54;
 
 /// `font` with its second sample's points moved: the end and the loop's start and
@@ -93,4 +94,74 @@ fn a_fine_end_offset_moves_the_end() {
     let offset = note(unlooped(-60));
     assert!(offset == note(moved(unlooped(0), [-60, 0, 0])));
     assert!(offset != note(unlooped(0)));
+}
+
+/// The sample's own points are near its index 0, so the fine offset alone would
+/// put the loop's start before that.
+#[test]
+fn fine_and_coarse_offsets_add_up() {
+    let generators = [(START_LOOP, -32768), (START_LOOP_COARSE, 1)];
+    let none = [(START_LOOP, 0), (START_LOOP_COARSE, 0)];
+    assert!(note(font_with(&generators)) == note(font_with(&none)));
+}
+
+/// An offset can change after the note starts and before anything is rendered.
+#[test]
+fn a_change_before_the_first_block_keeps_the_start() {
+    let plain = note(font_with(&[]));
+    let mut synth = synth(font_with(&[]));
+    note_on(&mut synth);
+    synth.set_gen(0, GeneratorType::EndAddrOfs, 0.0).unwrap();
+    assert!(render(&mut synth, 4096) == plain);
+}
+
+/// The font's first sample starts at index 0, with no points before it. The
+/// offsets change while it plays, so each one can leave the phase anywhere.
+#[test]
+fn offsets_stay_within_a_sample_at_index_0() {
+    use GeneratorType::{EndAddrOfs, EndLoopAddrOfs, StartAddrOfs, StartLoopAddrOfs};
+
+    // The sample ends at 67 and loops from 12 to 62.
+    let changes: &[&[(GeneratorType, f32)]] = &[
+        &[(StartLoopAddrOfs, -12.0)],
+        &[(StartLoopAddrOfs, -12.0), (StartLoopAddrOfs, 20.0)],
+        &[(EndLoopAddrOfs, -62.0)],
+        &[(EndLoopAddrOfs, -60.0), (StartLoopAddrOfs, -12.0)],
+        &[(StartLoopAddrOfs, -12.0), (EndLoopAddrOfs, -62.0)],
+        &[(EndLoopAddrOfs, -50.0), (EndLoopAddrOfs, 1000.0)],
+        &[(StartAddrOfs, 63.0), (StartLoopAddrOfs, -12.0)],
+        &[(EndLoopAddrOfs, -50.0), (EndAddrOfs, -66.0)],
+        &[(EndLoopAddrOfs, f32::MAX), (StartLoopAddrOfs, f32::MIN)],
+    ];
+    for method in [
+        InterpolationMethod::None,
+        InterpolationMethod::Linear,
+        InterpolationMethod::FourthOrder,
+        InterpolationMethod::SeventhOrder,
+    ] {
+        for changes in changes {
+            // Before the note starts, and while it plays.
+            for playing in [false, true] {
+                let mut synth = synth(font_with(&[]));
+                synth.set_interpolation_method(None, method);
+                let on = MidiEvent::NoteOn {
+                    channel: 0,
+                    key: 72,
+                    vel: 100,
+                };
+                if playing {
+                    synth.send_event(on).unwrap();
+                    render(&mut synth, 256);
+                }
+                for &(generator, offset) in *changes {
+                    synth.set_gen(0, generator, offset).unwrap();
+                    render(&mut synth, 256);
+                }
+                if !playing {
+                    synth.send_event(on).unwrap();
+                }
+                assert!(render(&mut synth, 1024).iter().all(|s| s.is_finite()));
+            }
+        }
+    }
 }
